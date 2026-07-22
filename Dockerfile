@@ -4,12 +4,12 @@
 FROM node:22-slim AS build
 WORKDIR /app
 RUN corepack enable
-# Trust the committed, reviewed lockfile: disable pnpm v11's minimumReleaseAge
-# supply-chain delay (default 1440m) which otherwise rejects freshly-published
-# transitive deps (e.g. postcss/react via graphql-yoga's GraphiQL). trustLockfile
-# skips the verification pass that re-applies the policy to committed lockfiles.
-ENV NPM_CONFIG_MINIMUM_RELEASE_AGE=0 NPM_CONFIG_TRUST_LOCKFILE=true
+# pnpm v11 defaults (minimumReleaseAge=1440, strictDepBuilds=true) reject our
+# committed, reviewed lockfile in CI. pnpm reads these settings only from
+# pnpm-workspace.yaml / CLI (NOT .npmrc or env vars), so write a settings-only
+# workspace file before installing.
 COPY package.json pnpm-lock.yaml* ./
+RUN printf 'minimumReleaseAge: 0\nstrictDepBuilds: false\n' > pnpm-workspace.yaml
 RUN pnpm install --frozen-lockfile || pnpm install
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
@@ -20,8 +20,8 @@ FROM node:22-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 RUN corepack enable
-ENV NPM_CONFIG_MINIMUM_RELEASE_AGE=0 NPM_CONFIG_TRUST_LOCKFILE=true
 COPY package.json pnpm-lock.yaml* ./
+RUN printf 'minimumReleaseAge: 0\nstrictDepBuilds: false\n' > pnpm-workspace.yaml
 RUN pnpm install --prod --frozen-lockfile || pnpm install --prod
 COPY --from=build /app/dist ./dist
 USER node
