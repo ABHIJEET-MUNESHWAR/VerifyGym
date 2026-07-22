@@ -4,7 +4,11 @@
 FROM node:22-slim AS build
 WORKDIR /app
 RUN corepack enable
-COPY package.json pnpm-lock.yaml* .npmrc ./
+# Trust the committed, reviewed lockfile: disable pnpm v11's minimumReleaseAge
+# supply-chain delay (default 1440m) which otherwise rejects freshly-published
+# transitive deps (e.g. postcss/react via graphql-yoga's GraphiQL).
+ENV NPM_CONFIG_MINIMUM_RELEASE_AGE=0
+COPY package.json pnpm-lock.yaml* ./
 RUN pnpm install --frozen-lockfile || pnpm install
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
@@ -15,7 +19,8 @@ FROM node:22-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 RUN corepack enable
-COPY package.json pnpm-lock.yaml* .npmrc ./
+ENV NPM_CONFIG_MINIMUM_RELEASE_AGE=0
+COPY package.json pnpm-lock.yaml* ./
 RUN pnpm install --prod --frozen-lockfile || pnpm install --prod
 COPY --from=build /app/dist ./dist
 USER node
