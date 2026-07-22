@@ -1,0 +1,180 @@
+{
+  "info": {
+    "name": "VerifyGym",
+    "description": "Verifiable-reward gym. All operations go through a single GraphQL endpoint (POST /graphql). Set the `x-agent-id` header to attribute episodes. The requests below flow: register an environment → start an episode → step → terminate → verify → read the leaderboard.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:4100" },
+    { "key": "agentId", "value": "alice" },
+    { "key": "environmentId", "value": "" },
+    { "key": "episodeId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health (REST)",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+      }
+    },
+    {
+      "name": "Metrics (Prometheus)",
+      "request": {
+        "method": "GET",
+        "url": { "raw": "{{baseUrl}}/metrics", "host": ["{{baseUrl}}"], "path": ["metrics"] }
+      }
+    },
+    {
+      "name": "Mutation — registerEnvironment",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.data && json.data.registerEnvironment) {",
+              "  pm.collectionVariables.set('environmentId', json.data.registerEnvironment.id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] },
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "mutation Register($input: JSON!) { registerEnvironment(input: $input) { id name maxSteps verifier } }",
+            "variables": "{\n  \"input\": {\n    \"name\": \"Sum two numbers\",\n    \"description\": \"Return the sum of the two integers in the observation.\",\n    \"prompt\": \"What is 40 + 2?\",\n    \"actionSpace\": [\n      { \"name\": \"think\", \"description\": \"Reason about the problem\" },\n      { \"name\": \"answer\", \"description\": \"Provide the final answer\" }\n    ],\n    \"initialObservation\": { \"a\": 40, \"b\": 2, \"expectedAnswer\": \"42\" },\n    \"verifier\": {\n      \"kind\": \"composite\",\n      \"members\": [\n        { \"weight\": 2, \"verifier\": { \"kind\": \"exact_match\", \"field\": \"answer\", \"expected\": \"42\" } },\n        { \"weight\": 1, \"verifier\": { \"kind\": \"regex\", \"field\": \"answer\", \"pattern\": \"^\\\\d+$\" } }\n      ]\n    },\n    \"passThreshold\": 0.9,\n    \"maxSteps\": 5,\n    \"tags\": [\"math\"]\n  }\n}"
+          }
+        }
+      }
+    },
+    {
+      "name": "Mutation — startEpisode",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const json = pm.response.json();",
+              "if (json.data && json.data.startEpisode) {",
+              "  pm.collectionVariables.set('episodeId', json.data.startEpisode.id);",
+              "}"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "x-agent-id", "value": "{{agentId}}" }
+        ],
+        "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] },
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "mutation Start($e: String!, $a: String) { startEpisode(environmentId: $e, agentId: $a) { id status } }",
+            "variables": "{ \"e\": \"{{environmentId}}\", \"a\": \"{{agentId}}\" }"
+          }
+        }
+      }
+    },
+    {
+      "name": "Mutation — stepEpisode",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] },
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "mutation Step($id: String!) { stepEpisode(id: $id, action: \"think\", args: {}, observation: { note: \"40+2=42\" }) { stepCount status } }",
+            "variables": "{ \"id\": \"{{episodeId}}\" }"
+          }
+        }
+      }
+    },
+    {
+      "name": "Mutation — terminateEpisode",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] },
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "mutation Terminate($id: String!, $r: JSON!) { terminateEpisode(id: $id, result: $r) { status } }",
+            "variables": "{ \"id\": \"{{episodeId}}\", \"r\": { \"answer\": \"42\", \"state\": {} } }"
+          }
+        }
+      }
+    },
+    {
+      "name": "Mutation — verifyEpisode",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] },
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "mutation Verify($id: String!) { verifyEpisode(id: $id) { report { reward solved components } episode { status reward } } }",
+            "variables": "{ \"id\": \"{{episodeId}}\" }"
+          }
+        }
+      }
+    },
+    {
+      "name": "Query — environment by id",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] },
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "query Env($id: String!) { environment(id: $id) { id name prompt actionSpace verifier } }",
+            "variables": "{ \"id\": \"{{environmentId}}\" }"
+          }
+        }
+      }
+    },
+    {
+      "name": "Query — environments (filter)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] },
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "query Envs($tag: String, $limit: Int) { environments(tag: $tag, limit: $limit) { id name tags } }",
+            "variables": "{ \"tag\": \"math\", \"limit\": 10 }"
+          }
+        }
+      }
+    },
+    {
+      "name": "Query — gymSummary (leaderboard)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] },
+        "body": {
+          "mode": "graphql",
+          "graphql": {
+            "query": "query { gymSummary { environments episodesStarted episodesVerified solveRate avgReward leaderboard { agentId environmentId attempts solves bestReward avgReward } } }",
+            "variables": "{}"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+groups:
+  - name: verifygym
+    rules:
+      - alert: VerifyGymHighErrorRate
+        expr: |
+          sum(rate(verifygym_http_requests_total{status="error"}[5m]))
+            / clamp_min(sum(rate(verifygym_http_requests_total[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'GraphQL error rate above 5% (RED: Errors)'
+          description: 'More than 5% of operations are failing over the last 5 minutes.'
+
+      - alert: VerifyGymHighLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum(rate(verifygym_http_request_duration_seconds_bucket[5m])) by (le)) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'p95 request latency above 1s (RED: Duration)'
+          description: '95th-percentile request latency exceeded 1 second for 10 minutes.'
+
+      - alert: VerifyGymCircuitOpen
+        expr: verifygym_circuit_state >= 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'A resilience circuit breaker is OPEN'
+          description: 'Circuit {{ $labels.name }} has tripped open; rollout/verify path is degraded.'
+
+      - alert: VerifyGymLowSolveRate
+        expr: |
+          sum(rate(verifygym_episodes_verified_total{solved="true"}[15m]))
+            / clamp_min(sum(rate(verifygym_episodes_verified_total[15m])), 1) < 0.1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Episode solve rate below 10%'
+          description: 'Verified episodes are almost never solved — check environments or agents.'
+
+      - alert: VerifyGymInstanceDown
+        expr: up{job="verifygym"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'VerifyGym instance is down'
+          description: 'Prometheus cannot scrape the VerifyGym /metrics endpoint.'
