@@ -13,9 +13,6 @@ jobs:
   build-test:
     name: Build & Test
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: VerifyGym
     steps:
       - uses: actions/checkout@v4
 
@@ -27,7 +24,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: VerifyGym/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile || pnpm install
@@ -51,4 +48,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -t verifygym:ci ./VerifyGym
+        run: docker build -t verifygym:ci .
